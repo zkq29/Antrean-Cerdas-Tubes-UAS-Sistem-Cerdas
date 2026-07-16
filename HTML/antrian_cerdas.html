@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sistem Antrean Pintar — Live Monitor</title>
+    <style>
+      :root {
+        --bg-0: #0b1016;
+        --bg-1: #111820;
+        --panel: #161f29;
+        --panel-2: #1c2733;
+        --line: #2a3644;
+        --text-hi: #edf1f5;
+        --text-mid: #9ca9b6;
+        --text-lo: #5e6c7a;
+        --green: #33d7a0;
+        --green-glow: rgba(51, 215, 160, 0.35);
+        --amber: #ff7a50;
+        --amber-glow: rgba(255, 122, 80, 0.4);
+        --mono:
+          ui-monospace, SFMono-Regular, Menlo, Consolas, "Roboto Mono",
+          monospace;
+        --sans:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
+          Arial, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background:
+          radial-gradient(
+            1200px 600px at 15% -10%,
+            rgba(51, 215, 160, 0.06),
+            transparent 60%
+          ),
+          radial-gradient(
+            900px 500px at 100% 0%,
+            rgba(255, 122, 80, 0.05),
+            transparent 55%
+          ),
+          var(--bg-0);
+        color: var(--text-hi);
+        font-family: var(--sans);
+        min-height: 100vh;
+        padding: 28px 20px 60px;
+      }
+      .wrap {
+        max-width: 1040px;
+        margin: 0 auto;
+      }
+
+      /* ---- Top bar ---- */
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin-bottom: 22px;
+        flex-wrap: wrap;
+        gap: 14px;
+      }
+      .brand-eyebrow {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        color: var(--text-lo);
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .brand-title {
+        font-size: 22px;
+        font-weight: 700;
+        margin: 0;
+        letter-spacing: -0.01em;
+      }
+      .brand-title span {
+        color: var(--green);
+      }
+      .live-pill {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        padding: 8px 14px;
+        border-radius: 999px;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--text-mid);
+      }
+      .live-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--green);
+        box-shadow: 0 0 0 0 var(--green-glow);
+        animation: pulse 1.8s infinite;
+      }
+      @keyframes pulse {
+        0% {
+          box-shadow: 0 0 0 0 var(--green-glow);
+        }
+        70% {
+          box-shadow: 0 0 0 8px rgba(51, 215, 160, 0);
+        }
+        100% {
+          box-shadow: 0 0 0 0 rgba(51, 215, 160, 0);
+        }
+      }
+
+      /* ---- Hero row: lamp + counter ---- */
+      .hero {
+        display: grid;
+        grid-template-columns: 1fr 1.3fr;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      @media (max-width: 720px) {
+        .hero {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .card {
+        background: linear-gradient(180deg, var(--panel), var(--bg-1));
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 22px 24px;
+      }
+      .card-label {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        color: var(--text-lo);
+        text-transform: uppercase;
+        margin: 0 0 16px;
+      }
+
+      .lamp-row {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .lamp {
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        flex: 0 0 auto;
+        background: radial-gradient(circle at 35% 30%, #234, #0e1620 70%);
+        border: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: box-shadow 0.4s ease;
+      }
+      .lamp::after {
+        content: "";
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: var(--green);
+        box-shadow: 0 0 22px 6px var(--green-glow);
+        transition: all 0.4s ease;
+      }
+      .lamp.busy::after {
+        background: var(--amber);
+        box-shadow: 0 0 22px 6px var(--amber-glow);
+      }
+      .lamp.busy {
+        box-shadow: 0 0 30px 4px var(--amber-glow);
+      }
+      .lamp.idle {
+        box-shadow: 0 0 30px 4px var(--green-glow);
+      }
+
+      .lamp-status-text {
+        font-size: 26px;
+        font-weight: 700;
+        margin: 0;
+      }
+      .lamp-sub {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--text-mid);
+        margin: 4px 0 0;
+      }
+
+      /* split-flap counter */
+      .flap-row {
+        display: flex;
+        gap: 6px;
+        align-items: flex-end;
+      }
+      .flap {
+        background: #0d141c;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        width: 52px;
+        height: 70px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: var(--mono);
+        font-size: 40px;
+        font-weight: 700;
+        color: var(--text-hi);
+        position: relative;
+        overflow: hidden;
+        box-shadow: inset 0 -18px 22px -18px rgba(0, 0, 0, 0.6);
+      }
+      .flap::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 1px;
+        background: rgba(0, 0, 0, 0.55);
+      }
+      .flap-unit {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--text-lo);
+        margin-left: 10px;
+        align-self: center;
+        letter-spacing: 0.08em;
+      }
+      .counter-foot {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--text-mid);
+        margin-top: 14px;
+      }
+
+      /* ---- Chart + history ---- */
+      .lower {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr;
+        gap: 16px;
+      }
+      @media (max-width: 820px) {
+        .lower {
+          grid-template-columns: 1fr;
+        }
+      }
+      .chart-holder {
+        height: 230px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      th {
+        text-align: left;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+        color: var(--text-lo);
+        text-transform: uppercase;
+        padding: 0 6px 10px;
+        font-weight: 600;
+        border-bottom: 1px solid var(--line);
+      }
+      td {
+        padding: 9px 6px;
+        border-bottom: 1px solid rgba(42, 54, 68, 0.5);
+        color: var(--text-mid);
+      }
+      tr:last-child td {
+        border-bottom: none;
+      }
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+      .tag .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+      }
+      .tag.busy .dot {
+        background: var(--amber);
+      }
+      .tag.idle .dot {
+        background: var(--green);
+      }
+      .tag.busy {
+        color: var(--amber);
+      }
+      .tag.idle {
+        color: var(--green);
+      }
+      td.total-cell {
+        font-family: var(--mono);
+        color: var(--text-hi);
+      }
+
+      /* ---- Footer / settings ---- */
+      .foot {
+        margin-top: 18px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .foot-meta {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--text-lo);
+      }
+      .settings-btn {
+        background: transparent;
+        border: 1px solid var(--line);
+        color: var(--text-mid);
+        font-family: var(--mono);
+        font-size: 11.5px;
+        padding: 7px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      .settings-btn:hover {
+        border-color: var(--text-mid);
+        color: var(--text-hi);
+      }
+      .settings-panel {
+        display: none;
+        margin-top: 14px;
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px 18px;
+      }
+      .settings-panel.open {
+        display: block;
+      }
+      .settings-row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+      }
+      .settings-row label {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--text-lo);
+        display: block;
+        margin-bottom: 5px;
+      }
+      .settings-row input {
+        background: #0d141c;
+        border: 1px solid var(--line);
+        color: var(--text-hi);
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-family: var(--mono);
+        font-size: 13px;
+        width: 220px;
+      }
+      .settings-row button {
+        background: var(--green);
+        border: none;
+        color: #08140f;
+        font-weight: 700;
+        padding: 9px 16px;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 13px;
+        align-self: flex-end;
+      }
+      .hint {
+        font-size: 12px;
+        color: var(--text-lo);
+        line-height: 1.5;
+        margin: 4px 0 0;
+      }
+      .error-banner {
+        display: none;
+        background: rgba(255, 122, 80, 0.1);
+        border: 1px solid var(--amber);
+        color: var(--amber);
+        padding: 12px 16px;
+        border-radius: 10px;
+        font-size: 13px;
+        margin-bottom: 16px;
+        line-height: 1.5;
+      }
+      .error-banner.show {
+        display: block;
+      }
+      a {
+        color: var(--green);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="topbar">
+        <div>
+          <p class="brand-eyebrow">Sistem Cerdas · IoT Queue Monitor</p>
+          <h1 class="brand-title">Antrean<span>.</span>Pintar</h1>
+        </div>
+        <div class="live-pill">
+          <span class="live-dot"></span
+          ><span id="live-label">menghubungkan…</span>
+        </div>
+      </div>
+
+      <div class="error-banner" id="error-banner"></div>
+
+      <div class="hero">
+        <div class="card">
+          <p class="card-label">Status Loket Saat Ini</p>
+          <div class="lamp-row">
+            <div class="lamp idle" id="lamp"></div>
+            <div>
+              <p class="lamp-status-text" id="status-text">Memuat…</p>
+              <p class="lamp-sub" id="status-sub">Field 1 · statusAntrean</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <p class="card-label">Total Antrean Tercatat</p>
+          <div class="flap-row" id="flap-row">
+            <div class="flap">0</div>
+            <div class="flap">0</div>
+            <div class="flap">0</div>
+            <div class="flap">0</div>
+            <span class="flap-unit">ORANG</span>
+          </div>
+          <p class="counter-foot" id="last-update">menunggu data pertama…</p>
+        </div>
+      </div>
+
+      <div class="lower">
+        <div class="card">
+          <p class="card-label">
+            Riwayat Status &amp; Total (30 pembacaan terakhir)
+          </p>
+          <div class="chart-holder">
+            <canvas id="chart"></canvas>
+            <p class="hint" id="chart-status" style="display: none"></p>
+          </div>
+        </div>
+        <div class="card">
+          <p class="card-label">Log Pembacaan Terbaru</p>
+          <table>
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Status</th>
+                <th style="text-align: right">Total</th>
+              </tr>
+            </thead>
+            <tbody id="log-body">
+              <tr>
+                <td
+                  colspan="3"
+                  style="
+                    text-align: center;
+                    color: var(--text-lo);
+                    padding: 20px 0;
+                  "
+                >
+                  Memuat data…
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="foot">
+        <p class="foot-meta" id="channel-meta">
+          Channel ThingSpeak #3428186 · Field1 = statusAntrean · Field2 =
+          totalAntrean
+        </p>
+        <button class="settings-btn" id="settings-toggle">
+          ⚙ Pengaturan Channel
+        </button>
+      </div>
+
+      <div class="settings-panel" id="settings-panel">
+        <div class="settings-row">
+          <div>
+            <label>Channel ID</label>
+            <input type="text" id="input-channel" placeholder="3428186" />
+          </div>
+          <div>
+            <label>Read API Key (kosongkan jika channel publik)</label>
+            <input type="text" id="input-apikey" placeholder="opsional" />
+          </div>
+          <button id="apply-settings">Terapkan</button>
+        </div>
+        <p class="hint">
+          Dashboard ini mengambil data langsung dari ThingSpeak REST API
+          (<code>api.thingspeak.com/channels/{id}/feeds.json</code>) setiap 16
+          detik, mengikuti interval pengiriman data NodeMCU (15 detik). Jika
+          channel bersifat <strong>private</strong>, isi Read API Key channel
+          Anda (Channel Settings → API Keys → Read API Key di ThingSpeak).
+        </p>
+      </div>
+    </div>
+
+    <script>
+      let CHANNEL_ID = "3428186";
+      let READ_KEY = "";
+      let chart;
+      let pollTimer;
+      let chartLibReady = false;
+      let pendingFeeds = null;
+      const POLL_MS = 16000;
+
+      // Load Chart.js without blocking the rest of the dashboard. If the primary
+      // CDN fails (network hiccup, ad-blocker, etc.) we fall back to a second CDN.
+      // Lamp / counter / log table never depend on this succeeding.
+      function loadScript(src) {
+        return new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = src;
+          s.onload = resolve;
+          s.onerror = reject;
+          document.head.appendChild(s);
+        });
+      }
+      async function loadChartJs() {
+        const sources = [
+          "https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js",
+          "https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js",
+        ];
+        for (const src of sources) {
+          try {
+            await loadScript(src);
+            if (typeof Chart !== "undefined") {
+              chartLibReady = true;
+              const statusEl = document.getElementById("chart-status");
+              statusEl.style.display = "none";
+              if (pendingFeeds) renderChart(pendingFeeds);
+              return;
+            }
+          } catch (e) {
+            /* try next source */
+          }
+        }
+        const statusEl = document.getElementById("chart-status");
+        statusEl.textContent =
+          "Pustaka grafik gagal dimuat (koneksi ke CDN terblokir). Lampu status, counter, dan log di samping tetap berjalan normal.";
+        statusEl.style.display = "block";
+      }
+
+      const el = {
+        lamp: document.getElementById("lamp"),
+        statusText: document.getElementById("status-text"),
+        statusSub: document.getElementById("status-sub"),
+        flapRow: document.getElementById("flap-row"),
+        lastUpdate: document.getElementById("last-update"),
+        logBody: document.getElementById("log-body"),
+        liveLabel: document.getElementById("live-label"),
+        errorBanner: document.getElementById("error-banner"),
+        channelMeta: document.getElementById("channel-meta"),
+        settingsToggle: document.getElementById("settings-toggle"),
+        settingsPanel: document.getElementById("settings-panel"),
+        inputChannel: document.getElementById("input-channel"),
+        inputApikey: document.getElementById("input-apikey"),
+        applySettings: document.getElementById("apply-settings"),
+      };
+
+      el.inputChannel.value = CHANNEL_ID;
+
+      el.settingsToggle.addEventListener("click", () => {
+        el.settingsPanel.classList.toggle("open");
+      });
+      el.applySettings.addEventListener("click", () => {
+        CHANNEL_ID = el.inputChannel.value.trim() || "3428186";
+        READ_KEY = el.inputApikey.value.trim();
+        el.channelMeta.textContent = `Channel ThingSpeak #${CHANNEL_ID} · Field1 = statusAntrean · Field2 = totalAntrean`;
+        fetchData();
+      });
+
+      function buildUrl() {
+        let url = `https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds.json?results=30`;
+        if (READ_KEY) url += `&api_key=${encodeURIComponent(READ_KEY)}`;
+        return url;
+      }
+
+      function setFlapNumber(n) {
+        const str = String(Math.max(0, n)).padStart(4, "0").slice(-4);
+        el.flapRow.querySelectorAll(".flap").forEach((f, i) => {
+          f.textContent = str[i];
+        });
+      }
+
+      function formatTime(iso) {
+        const d = new Date(iso);
+        return d.toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+        });
+      }
+
+      function renderChart(feeds) {
+        pendingFeeds = feeds;
+        if (!chartLibReady || typeof Chart === "undefined") return;
+
+        const labels = feeds.map((f) => formatTime(f.created_at));
+        const statusData = feeds.map((f) => Number(f.field1 || 0));
+        const totalData = feeds.map((f) => Number(f.field2 || 0));
+
+        if (!chart) {
+          const ctx = document.getElementById("chart").getContext("2d");
+          chart = new Chart(ctx, {
+            type: "line",
+            data: {
+              labels,
+              datasets: [
+                {
+                  label: "Status Antrean",
+                  data: statusData,
+                  borderColor: "#FF7A50",
+                  backgroundColor: "rgba(255,122,80,.12)",
+                  stepped: true,
+                  yAxisID: "y1",
+                  pointRadius: 0,
+                  borderWidth: 2,
+                  fill: true,
+                },
+                {
+                  label: "Total Antrean",
+                  data: totalData,
+                  borderColor: "#33D7A0",
+                  backgroundColor: "transparent",
+                  yAxisID: "y2",
+                  pointRadius: 0,
+                  borderWidth: 2,
+                  tension: 0.25,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              interaction: { intersect: false, mode: "index" },
+              plugins: {
+                legend: {
+                  labels: {
+                    color: "#9CA9B6",
+                    font: { family: "ui-monospace", size: 11 },
+                    boxWidth: 10,
+                  },
+                },
+                tooltip: { mode: "index", intersect: false },
+              },
+              scales: {
+                x: {
+                  ticks: {
+                    color: "#5E6C7A",
+                    maxTicksLimit: 6,
+                    font: { size: 10 },
+                  },
+                  grid: { color: "rgba(42,54,68,.4)" },
+                },
+                y1: {
+                  position: "left",
+                  min: -0.2,
+                  max: 1.2,
+                  ticks: { color: "#5E6C7A", stepSize: 1, font: { size: 10 } },
+                  grid: { color: "rgba(42,54,68,.25)" },
+                },
+                y2: {
+                  position: "right",
+                  ticks: { color: "#5E6C7A", font: { size: 10 } },
+                  grid: { display: false },
+                },
+              },
+            },
+          });
+        } else {
+          chart.data.labels = labels;
+          chart.data.datasets[0].data = statusData;
+          chart.data.datasets[1].data = totalData;
+          chart.update("none");
+        }
+      }
+
+      function renderLog(feeds) {
+        const rows = feeds
+          .slice(-8)
+          .reverse()
+          .map((f) => {
+            const busy = Number(f.field1) === 1;
+            return `<tr>
+      <td>${formatTime(f.created_at)}</td>
+      <td><span class="tag ${busy ? "busy" : "idle"}"><span class="dot"></span>${busy ? "Ada orang" : "Kosong"}</span></td>
+      <td style="text-align:right" class="total-cell">${f.field2 ?? "–"}</td>
+    </tr>`;
+          })
+          .join("");
+        el.logBody.innerHTML =
+          rows ||
+          `<tr><td colspan="3" style="text-align:center;color:var(--text-lo);padding:20px 0;">Belum ada data</td></tr>`;
+      }
+
+      function renderHero(latest) {
+        const busy = Number(latest.field1) === 1;
+        el.lamp.classList.toggle("busy", busy);
+        el.lamp.classList.toggle("idle", !busy);
+        el.statusText.textContent = busy
+          ? "Ada Orang Terdeteksi"
+          : "Loket Kosong";
+        setFlapNumber(Number(latest.field2 || 0));
+        el.lastUpdate.textContent = `Update terakhir: ${formatTime(latest.created_at)}`;
+      }
+
+      async function fetchData() {
+        try {
+          const res = await fetch(buildUrl());
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const feeds = (data.feeds || []).filter(
+            (f) => f.field1 !== null || f.field2 !== null,
+          );
+
+          if (!feeds.length) {
+            el.liveLabel.textContent = "terhubung · belum ada data";
+            showError(
+              "Channel berhasil diakses, namun belum ada data pada Field 1/Field 2. Pastikan NodeMCU sudah mengirim data.",
+            );
+            return;
+          }
+
+          hideError();
+          el.liveLabel.textContent = `live · setiap ${POLL_MS / 1000}s`;
+          renderHero(feeds[feeds.length - 1]);
+          renderLog(feeds);
+          try {
+            renderChart(feeds);
+          } catch (chartErr) {
+            /* chart is decorative; never block core dashboard */
+          }
+        } catch (err) {
+          el.liveLabel.textContent = "koneksi gagal";
+          showError(
+            `Gagal mengambil data dari ThingSpeak (${err.message}). Jika channel Anda bersifat private, buka Pengaturan Channel di bawah dan masukkan Read API Key. Jika publik, periksa kembali Channel ID.`,
+          );
+        }
+      }
+
+      function showError(msg) {
+        el.errorBanner.textContent = msg;
+        el.errorBanner.classList.add("show");
+      }
+      function hideError() {
+        el.errorBanner.classList.remove("show");
+      }
+
+      function startPolling() {
+        if (pollTimer) clearInterval(pollTimer);
+        fetchData();
+        pollTimer = setInterval(fetchData, POLL_MS);
+      }
+
+      loadChartJs();
+      startPolling();
+    </script>
+  </body>
+</html>
